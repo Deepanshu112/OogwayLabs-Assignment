@@ -34,6 +34,27 @@ Developing AI applications locally is excellent for privacy and cost, but runnin
 - We introduced a prominent **Model Toggle** in the UI header.
 - **User Benefit**: Users with powerful machines can use the "Local" setting for ultimate privacy. Users on standard laptops who want instant, high-quality responses can switch to "Cloud", relying on their OpenAI or Anthropic API keys. This ensures the app is usable across all hardware tiers.
 
-## 4. Visual Aesthetics (Glassmorphism & Dark Mode)
+## 4. Information Architecture
+The application is structured to minimize cognitive load:
+- **Left Sidebar**: Global navigation and session management (New Chat).
+- **Center Canvas**: The primary conversational interface.
+- **Header Toolbar**: Model configuration (Local vs Cloud toggle).
+- **Right Panel (Artifact Viewer)**: Contextual, transient workspace for consuming long-form generated content without losing the conversational context.
+
+## 5. Key Interaction States
+- **Empty State**: Welcomes the user with actionable suggestions ("Ask me about product strategy, or say 'Write a Ship 30 essay...'") to overcome the blank page problem.
+- **Loading State**: Displays a pulsating "Thinking..." indicator alongside the AI avatar to provide immediate feedback during long RAG retrievals or local LLM generation.
+- **Error State**: Gracefully handles network failures or missing API keys by injecting a stylized inline error message (`**Error**: Could not connect`) into the chat stream rather than breaking the UI.
+
+## 6. Responsive Behavior
+- The layout utilizes CSS Flexbox and relative units (`vw`, `vh`, `%`) to ensure fluid resizing.
+- The Artifact Viewer pane dynamically toggles its `hidden` class. When hidden, the chat area expands to utilize the full width; when active, it takes up a proportional percentage (e.g., 40%) of the screen, ensuring readability of both panes simultaneously.
+
+## 7. Accessibility Considerations
+- **Semantic HTML**: Proper use of `<header>`, `<main>`, `<aside>`, and `<form>` tags for screen readers.
+- **Keyboard Navigation**: Users can submit messages using the `Enter` key (without shift), providing a seamless, mouse-free chatting experience.
+- **Visual Contrast**: The dark mode theme uses high-contrast text (`var(--text)`) against deep backgrounds (`var(--bg-color)`) to ensure legibility, with a vibrant accent color for primary actions.
+
+## 8. Visual Aesthetics (Glassmorphism & Dark Mode)
 - The app utilizes a modern, dark-themed UI with "Glassmorphism" effects (translucent backgrounds with blur).
 - **Why?**: It creates a premium, state-of-the-art feel that differentiates the app from standard, basic chat interfaces. Micro-animations (like hover effects and smooth scrolling) were added to make the app feel responsive and alive.

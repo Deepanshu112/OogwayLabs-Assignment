@@ -17,8 +17,13 @@ graph TD
     subgraph Backend Layer
         API -->|Handles Req/Res| Agent[Langchain RAG Agent]
         Agent -->|Embeds Query| HF[HuggingFace Embeddings]
-        Agent -->|Vector Search| DB[(Supabase pgvector)]
-        Agent -->|Sends Prompt + Context| LLM{LLM Switcher}
+        subgraph Database Layer
+        DB[(Supabase PostgreSQL)]
+        DB -->|pgvector extension| VectorStore[langchain_pg_embedding]
+    end
+    
+    Agent -->|Vector Search| DB
+    Agent -->|Sends Prompt + Context| LLM{LLM Switcher / Router}
     end
     
     subgraph AI Providers
@@ -27,29 +32,35 @@ graph TD
     end
 ```
 
-## Component Breakdown
+## 1. Database Schema
+We rely on Supabase PostgreSQL with the `pgvector` extension enabled. Langchain's `PGVector` integration automatically manages two primary tables:
+- `langchain_pg_collection`: Stores logical groupings (collections) of vectors (e.g., "lenny_podcasts").
+- `langchain_pg_embedding`: Stores the actual chunked text, the `vector` embeddings (384-dimensional for `all-MiniLM-L6-v2`), and a JSONB `cmetadata` column (storing the episode name and source).
 
-### 1. The Data Ingestion Pipeline (`ingest.py`)
-- **Source**: Raw markdown transcripts from Lenny's Podcast.
-- **Processing**: The text is loaded using `TextLoader` and chunked using Langchain's `RecursiveCharacterTextSplitter` to ensure chunks fit within the LLM context window without breaking sentences awkwardly.
-- **Embedding**: Chunks are converted into vector embeddings using the local `HuggingFaceEmbeddings` model (`all-MiniLM-L6-v2`).
-- **Storage**: The vectors and their metadata (e.g., episode names) are batched (500 chunks per batch) and upserted into a Supabase PostgreSQL database using the `PGVector` integration. Batching was crucial to prevent connection timeouts and memory overflow.
+## 2. API Endpoints
+- `POST /api/chat`
+  - **Payload**: `{ "message": "string", "session_id": "string", "use_local_llm": boolean }`
+  - **Response**: `{ "reply": "string", "session_id": "string", "context_cited": boolean }`
+  - **Purpose**: Acts as the sole communication bridge between the React frontend and the Agentic backend.
 
-### 2. The API Layer (`main.py`)
-- **Framework**: FastAPI is chosen for its asynchronous capabilities and automatic OpenAPI documentation.
-- **Endpoints**: Exposes a single `/api/chat` endpoint that accepts the user's message, `session_id`, and the `use_local_llm` boolean flag.
-- **CORS**: Configured to accept cross-origin requests from the React frontend running on a different port.
+## 3. Component Boundaries
+- **Frontend (Presentation Layer)**: Strictly handles UI state, rendering Artifacts, and managing the Markdown/HTML viewers. It holds zero business or AI logic.
+- **Backend (Orchestration Layer)**: Manages RAG retrievals, prompt construction, and API key management. It provides a clean, stateless REST API to the frontend.
 
-### 3. The RAG Agent (`rag_agent.py`)
-- **Retrieval**: Uses Langchain's `create_retrieval_chain`. When a query arrives, it embeds the query, performs a cosine similarity search against Supabase, and retrieves the top matching chunks.
-- **Prompt Engineering**: The retrieved documents are injected into a highly specific system prompt that instructs the AI to adopt the persona of an expert PM and heavily rely on the provided context.
-- **Skills**: Contains specific logic to detect if the user wants a "Ship 30 for 30" essay. If so, a specialized prompt template is appended to enforce formatting rules.
+## 4. Ingestion & Retrieval Flow
+- **Ingestion (`ingest.py`)**: Markdown files are loaded, chunked via `RecursiveCharacterTextSplitter`, embedded using a local HuggingFace CPU model, and upserted into Supabase in batches of 500 to prevent network timeouts.
+- **Retrieval (`rag_agent.py`)**: Upon receiving a query, it is embedded on-the-fly. A similarity search fetches the top-K chunks from Supabase, which are injected into the LLM's context window.
 
-### 4. The LLM Configuration (`llm_config.py`)
-- **Flexibility**: Abstracted logic to toggle between `ChatOllama`, `ChatAnthropic`, and `ChatOpenAI`.
-- **Resilience**: Easily swaps to smaller local models (like `llama3.2:1b`) if the host machine has limited RAM, avoiding out-of-memory crashes.
+## 5. Agent Routing & Model Toggle
+- **Routing**: The system utilizes basic intent routing via keyword detection. If the phrase "ship 30" is detected in the payload, the backend alters the system prompt to enforce a specific writing framework, effectively "routing" the agent to a specialized sub-skill.
+- **Model Toggle**: The `llm_config.py` acts as a factory. Based on the frontend's boolean flag (`use_local_llm`), it dynamically instantiates either `ChatOllama` (routing to `localhost:11434`) or a Cloud Chat model (`ChatAnthropic`/`ChatOpenAI`).
 
-### 5. The Frontend UI (`React`)
-- **Component-Driven**: Built modularly (`Sidebar`, `ChatArea`, `ModelToggle`, `ArtifactViewer`).
-- **State Management**: Uses React hooks (`useState`, `useEffect`) to manage chat history and loading states.
-- **Artifact Isolation**: Uses a regex parser to detect markdown/HTML code blocks in the AI's response. If found, it intercepts them and safely renders them in an isolated `<iframe>` or a Markdown viewer in a split-pane layout.
+## 6. Security Considerations
+- **Sandboxed Artifacts**: The frontend Artifact Viewer uses an isolated HTML `<iframe>` with the `sandbox="allow-scripts"` attribute to securely render LLM-generated code without exposing the parent window to Cross-Site Scripting (XSS).
+- **Environment Variables**: API keys and Database URIs are strictly read from a `.env` file that is excluded via `.gitignore`, ensuring secrets are never checked into source control.
+- **CORS**: FastAPI explicitly configures `CORSMiddleware` to prevent unauthorized cross-origin requests.
+
+## 7. Deployment Topology
+- **Local Development**: Runs via `start.bat` / `start.sh` spinning up two disparate processes (Vite Dev Server + Uvicorn).
+- **Containerized Environment**: A `docker-compose.yml` file is provided to spin up the Backend API and a local Postgres DB instance together for environments that do not wish to use Supabase. 
+- **Production Intent**: The frontend can be statically exported and hosted on Vercel/Netlify, while the FastAPI backend is designed to be hosted on a PaaS like Render or AWS ECS.
