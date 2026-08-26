@@ -1,0 +1,16 @@
+fastapi
+uvicorn
+sqlalchemy
+psycopg2-binary
+pgvector
+python-dotenv
+pydantic
+langchain
+langchain-community
+langchain-core
+langchain-anthropic
+langchain-openai
+langchain-huggingface
+sentence-transformers
+python-multipart
+requests
