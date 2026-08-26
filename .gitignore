@@ -56,3 +56,8 @@ Thumbs.db
 # Data
 Data/lennys-podcast-transcripts/
 *.sqlite3
+
+
+.env.example
+
+Forward_Deployed_Engineer_Take_Home_Assignment
